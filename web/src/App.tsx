@@ -14,6 +14,11 @@ import { Strip } from "./Strip";
 import { ThemeSwitch } from "./Theme";
 import { LangProvider, LangSwitch, getLang, t, tx, useT, type Key } from "./i18n";
 import { StatusIcon, stateToIconKind } from "./StatusIcon";
+import { PortalPalette, usePaletteShortcut } from "./astryx";
+import { SoundSwitch, useAlertSound, useSoundChoice } from "./sound";
+import { Kbd } from "@astryxdesign/core/Kbd";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { useToast } from "@astryxdesign/core/Toast";
 import {
   CHARACTER, STATE_ORDER, countryOf, host, int, usd, useNow, usePoll, when,
   type LedgerRow, type PortalRow, type State,
@@ -93,10 +98,16 @@ function Dashboard() {
   useEffect(() => {
     document.title = needPerson > 0 ? `(${needPerson}) Watchtower` : "Watchtower";
   }, [needPerson]);
+  const [soundOn, toggleSound] = useSoundChoice();
+  useAlertSound(data === null ? null : needPerson, soundOn);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const openPalette = useCallback(() => setPaletteOpen(true), []);
+  usePaletteShortcut(openPalette);
 
   return (
     <div className="min-h-dvh text-ink">
-      <Header onAdded={reload} />
+      <Header onAdded={reload} onPalette={openPalette} sound={<SoundSwitch on={soundOn} toggle={toggleSound} />} />
+      <PortalPalette rows={all} isOpen={paletteOpen} onOpenChange={setPaletteOpen} />
       {/* Pinned over the page, so it never pushes the layout down and leaves no gap when the API is fine. */}
       {failing && (
         <p role="alert" className="fixed bottom-4 left-1/2 z-40 w-[min(560px,calc(100%-32px))] -translate-x-1/2 rounded-[6px] border border-failed/40 bg-paper px-4 py-2.5 text-center text-[13px] text-failed shadow-[0_8px_24px_rgb(0_0_0/0.18)]">
@@ -222,9 +233,11 @@ function DashboardSkeleton() {
 
 // ------------------------------------------------------------ header & tabs
 
-function Header({ onAdded }: { onAdded: () => void }) {
+function Header({ onAdded, onPalette, sound }: { onAdded: () => void; onPalette: () => void; sound: React.ReactNode }) {
   const [url, setUrl] = useState("");
-  const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const showToast = useToast();
+  // Results appear as a toast, so the header never grows a line and pushes the page down.
+  const setNote = (note: { ok: boolean; text: string }) => showToast({ body: note.text, type: note.ok ? "info" : "error" });
   const [sending, setSending] = useState(false);
   const [importing, setImporting] = useState(false);
   const { lang } = useT();
@@ -268,6 +281,17 @@ function Header({ onAdded }: { onAdded: () => void }) {
           <span className="hidden text-[13px] text-slate md:inline">{t("header.tagline")}</span>
         </a>
         <div className="order-2 ml-auto flex items-center gap-2 sm:order-3 sm:ml-0">
+          <button
+            type="button"
+            onClick={onPalette}
+            aria-label={t("palette.open")}
+            title={t("palette.open")}
+            className="hidden h-8 cursor-pointer items-center gap-2 rounded-[4px] border border-hairline px-2.5 text-[13px] text-slate transition-colors hover:border-docker hover:text-ink md:inline-flex"
+          >
+            {t("palette.open")}
+            <Kbd keys="mod+k" />
+          </button>
+          {sound}
           <LangSwitch />
           <ThemeSwitch />
         </div>
@@ -280,7 +304,7 @@ function Header({ onAdded }: { onAdded: () => void }) {
             inputMode="url"
             required
             value={url}
-            onChange={(e) => (setUrl(e.target.value), setNote(null))}
+            onChange={(e) => setUrl(e.target.value)}
             placeholder="https://portal-address"
             className={`h-8 min-w-0 flex-1 rounded-[4px] border border-hairline bg-sea px-3 text-[13px] text-ink placeholder:text-faint focus:border-docker focus:bg-paper sm:w-[290px] ${lang === "de" ? "max-sm:basis-full" : ""}`}
           />
@@ -301,11 +325,6 @@ function Header({ onAdded }: { onAdded: () => void }) {
         </form>
         {importing && <ImportDialog onClose={() => setImporting(false)} onAdded={onAdded} />}
       </div>
-      {note && (
-        <p role="status" className={`mx-auto max-w-[1440px] min-[1800px]:max-w-[1680px] px-4 pb-2 text-[13px] sm:px-6 sm:text-right ${note.ok ? "text-slate" : "text-failed"}`}>
-          {note.text}
-        </p>
-      )}
     </header>
   );
 }
@@ -410,7 +429,10 @@ function SummaryStrip({
   return (
     <section aria-label={t("sum.label")} className="flex flex-col gap-4 rounded-[6px] border border-hairline bg-paper px-5 py-4 xl:flex-row xl:items-center xl:gap-8">
       <div className="min-w-0 flex-1">
-        <h1 className={`font-display text-[26px] leading-tight font-bold tracking-tight ${failedCount > 0 ? "text-failed" : "text-calm"}`}>{headline}</h1>
+        <h1 className="overflow-hidden">
+          <span key={headline} className={`reveal block font-display text-[28px] leading-tight font-bold tracking-tight ${failedCount > 0 ? "text-failed" : "text-calm"}`}>{headline}</span>
+        </h1>
+        <StateBar rows={rows} />
         <p className="mt-1 flex flex-wrap items-center gap-x-1 text-[13.5px] text-slate">
           <span>
             {tx("sum.delivered", { o: open, t: rows.length }, {
@@ -489,6 +511,24 @@ function SummaryStrip({
     </section>
   );
 }
+
+/**
+ * Every shown portal as one segment of a single bar, grouped by state: the share that needs a
+ * person is visible before any number is read.
+ */
+function StateBar({ rows }: { rows: PortalRow[] }) {
+  const n = (s: State) => rows.filter((r) => r.state === s).length;
+  const label = t("sum.bar", { f: n("failed"), h: n("healing"), i: n("integrating"), s: n("serving") });
+  return (
+    <div role="img" aria-label={label} title={label} className="mt-2.5 mb-2 flex h-[6px] max-w-[520px] gap-[2px] overflow-hidden rounded-full">
+      {ORDER.filter((s) => n(s) > 0).map((s) => (
+        <span key={s} className={`grow-bar h-full ${BAR_BG[s]}`} style={{ flexGrow: n(s) }} />
+      ))}
+    </div>
+  );
+}
+
+const BAR_BG: Record<State, string> = { failed: "bg-failed", healing: "bg-healing", integrating: "bg-integrating", serving: "bg-serving" };
 
 // ------------------------------------------------------------ portal table
 
@@ -850,13 +890,16 @@ function Portals({
                       e.currentTarget.querySelector("a")?.focus({ preventScroll: true });
                       window.location.hash = detailHref;
                     }}
-                    className={`group border-b border-hairline last:border-b-0 cursor-pointer transition-colors ${
-                      isSelectedRow ? "bg-mist" : "hover:bg-mist/80"
-                    }`}
+                    style={{ "--i": Math.min(i, 12) } as React.CSSProperties}
+                    className={`row-in group border-b border-hairline last:border-b-0 cursor-pointer transition-colors ${
+                      r.state === "failed" ? "row-failed" : ""
+                    } ${isSelectedRow ? "bg-mist" : "hover:bg-mist/80"}`}
                   >
                     <td className="px-2 py-2.5 text-center align-top">
-                      <div className="flex justify-center">
-                        <StatusIcon kind={stateToIconKind(r.state)} size={11} />
+                      <div className="flex h-[19px] items-center justify-center">
+                        <Tooltip content={CHARACTER[r.state].words} hasHoverIndication={false}>
+                          <span className="inline-flex"><StatusIcon kind={stateToIconKind(r.state)} size={11} /></span>
+                        </Tooltip>
                       </div>
                     </td>
                     <td className="px-3 py-2.5 align-top lg:max-w-[230px]">

@@ -6,6 +6,13 @@ import { useRef, useState } from "react";
 import { t, type Key } from "./i18n";
 
 type Theme = "auto" | "light" | "dark";
+export type ThemeChoice = Theme;
+/** Fired on window with the new choice, so the Astryx root follows the switch. */
+export const THEME_EVENT = "wt-theme";
+
+export function readTheme(): Theme {
+  return read();
+}
 
 function read(): Theme {
   try {
@@ -19,6 +26,7 @@ function read(): Theme {
 function apply(t: Theme) {
   if (t === "auto") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = t;
+  window.dispatchEvent(new CustomEvent<Theme>(THEME_EVENT, { detail: t }));
   try {
     if (t === "auto") localStorage.removeItem("wt.theme");
     else localStorage.setItem("wt.theme", t);

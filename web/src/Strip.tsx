@@ -15,7 +15,7 @@ function mark(r: RecentRun) {
   }
   if (r.result === "failed") return { h: 12, cls: "fill-failed", label: t("strip.readFailed") };
   if (r.result === null) return { h: 8, cls: "fill-integrating", label: t("strip.reading") };
-  return { h: 6, cls: "fill-faint", label: t("strip.readPassed") };
+  return { h: 7, cls: "fill-slate/60", label: t("strip.readPassed") };
 }
 
 export function Strip({ runs, now, compact = false }: { runs: RecentRun[]; now: number; compact?: boolean }) {
@@ -31,7 +31,7 @@ export function Strip({ runs, now, compact = false }: { runs: RecentRun[]; now: 
   const ordered = [...visible].sort((a, b) => mark(a).h - mark(b).h);
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={`block w-full ${compact ? "h-[14px]" : "h-[26px]"}`} role="img" aria-label={label}>
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className={`block w-full ${compact ? "h-[18px]" : "h-[26px]"}`} role="img" aria-label={label}>
       <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-hairline" strokeWidth="1" vectorEffect="non-scaling-stroke" />
       {[6, 12, 18].map((h) => (
         <line key={h} x1={h * 12} x2={h * 12} y1={H - 4} y2={H} className="stroke-hairline" strokeWidth="1" vectorEffect="non-scaling-stroke" />

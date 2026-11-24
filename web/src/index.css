@@ -1,4 +1,10 @@
+/* Astryx (Meta's design system) layers sit between Tailwind's: its reset under the app's utilities,
+   its components under the app's own component rules. This line must stay above the Tailwind import. */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
 @import "tailwindcss";
+@import "@astryxdesign/core/reset.css";
+@import "@astryxdesign/core/astryx.css";
+@import "@astryxdesign/theme-neutral/theme.css";
 @import "@fontsource/newsreader/400-italic.css";
 @import "@fontsource-variable/archivo/wdth.css";
 
@@ -10,14 +16,16 @@
  * 10px status circles (#00b894 active, hollow #6e7d8a idle, #d29922 healing, #e5534b failed).
  */
 @theme {
-  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  /* One family for UI and figures (Archivo has true tabular numerals); Newsreader italic stays the map's voice.
+     "Inter" was named here before but never loaded, so every OS drew its own system font. */
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
   --font-chart: "Newsreader", Georgia, serif;
   /* Headings, the wordmark and figures: a slightly condensed grotesque, like lettering on a chart. */
   --font-display: "Archivo Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
 
   /* Light theme: warm apricot sandstone (Sahara, Grand Canyon) with little blue light, easy on the eyes.
      State colours are warmed to match: canyon red for problems, sage for serving. */
-  --color-paper: #fdefe0;
+  --color-paper: #fff6ec;
   --color-sea: #fbe8d4;
   --color-mist: #f8dec4;
   --color-land: #f4d1ad;
@@ -243,4 +251,61 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/* Astryx tokens drawn from Watchtower's palette, so its palette, toasts and tooltips look native in
+   both themes. Unlayered on purpose: it must win over the neutral theme's layered values. */
+:root,
+[data-astryx-theme] {
+  --font-family-body: var(--font-sans);
+  --font-family-heading: var(--font-display);
+  --color-background-body: var(--color-sea);
+  --color-background-surface: var(--color-paper);
+  --color-background-card: var(--color-paper);
+  --color-background-popover: var(--color-paper);
+  --color-background-muted: var(--color-mist);
+  --color-text-primary: var(--color-ink);
+  --color-text-secondary: var(--color-slate);
+  --color-text-accent: var(--color-docker);
+  --color-text-error: var(--color-failed);
+  --color-border: var(--color-hairline);
+  --color-accent: var(--color-docker-solid);
+  --color-on-accent: #fff;
+  --color-error: var(--color-failed);
+  --color-background-error-inverted: var(--color-failed);
+  --color-background-inverted: var(--color-ink);
+  --radius-element: 4px;
+  --radius-container: 6px;
+}
+
+/* Motion: short, once, and only for people who have not asked the system to reduce it. */
+@media (prefers-reduced-motion: no-preference) {
+  /* The headline rises into place when it changes, so a new count is noticed. */
+  .reveal {
+    animation: reveal 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  /* The state bar grows from the left on first paint; its proportions are the message. */
+  .grow-bar {
+    transform-origin: left;
+    animation: grow 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  /* Rows settle in top to bottom, capped at twelve steps so long lists never wait. */
+  .row-in {
+    animation: settle 260ms ease-out both;
+    animation-delay: calc(var(--i, 0) * 18ms);
+  }
+}
+@keyframes reveal {
+  from { transform: translateY(100%); opacity: 0; }
+}
+@keyframes grow {
+  from { transform: scaleX(0); }
+}
+@keyframes settle {
+  from { opacity: 0; transform: translateY(3px); }
+}
+
+/* A portal that needs a person carries a rule in its state colour along the left edge. */
+.row-failed > td:first-child {
+  box-shadow: inset 2px 0 0 var(--color-failed);
 }
